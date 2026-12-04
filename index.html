@@ -1,0 +1,163 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mint Calc</title>
+<link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{
+  --bg1:#e6f5ea; --bg2:#c9ebd5; --card:#f4fbf6; --screen:#ffffff;
+  --ink:#2f4a3a; --soft:#7a9a86;
+  --num:#ffffff; --fn:#d4eedd; --op:#a8dcba; --eq:#fbe8a6; --clr:#fbd3d8;
+  --shadow:#b4d8c1;
+}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{height:100%;margin:0}
+body{
+  font-family:'Fredoka',system-ui,sans-serif;color:var(--ink);
+  background:linear-gradient(160deg,var(--bg1),var(--bg2));
+  display:flex;align-items:center;justify-content:center;padding:16px;
+}
+.calc{width:100%;max-width:380px;background:var(--card);border-radius:36px;padding:18px;
+  box-shadow:0 20px 50px rgba(80,140,105,.25),inset 0 0 0 2px #fff}
+.top{display:flex;justify-content:space-between;align-items:center;padding:2px 6px 10px}
+.top h1{font-size:18px;margin:0;font-weight:600}
+.pill{border:0;background:var(--fn);color:var(--ink);font:inherit;font-size:13px;
+  padding:6px 12px;border-radius:999px;cursor:pointer}
+.screen{background:var(--screen);border-radius:24px;padding:14px 18px;min-height:112px;
+  display:flex;flex-direction:column;justify-content:flex-end;align-items:flex-end;
+  box-shadow:inset 0 2px 8px rgba(80,140,105,.12);overflow:hidden}
+.expr{font-size:18px;color:var(--soft);min-height:24px;word-break:break-all;text-align:right}
+.res{font-size:44px;font-weight:600;line-height:1.1;word-break:break-all;text-align:right}
+.res.err{font-size:20px;color:#c06a78}
+.hist{display:none;margin:10px 0 0;padding:10px 14px;background:var(--screen);border-radius:18px;
+  font-size:14px;color:var(--soft);max-height:110px;overflow:auto}
+.hist.show{display:block}
+.hist div{padding:3px 0;cursor:pointer}
+.grid{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-top:14px}
+button.k{height:56px;border:0;font:inherit;font-size:20px;font-weight:500;color:var(--ink);
+  cursor:pointer;box-shadow:0 4px 0 var(--shadow);transition:transform .08s,box-shadow .08s}
+button.k:active{transform:translateY(4px);box-shadow:0 0 0 var(--shadow)}
+button.k:focus-visible,.pill:focus-visible{outline:3px solid #6fbf8a;outline-offset:2px}
+.num{background:var(--num);border-radius:999px}
+.fn{background:var(--fn);border-radius:999px;font-size:16px;height:46px}
+.op{background:var(--op);border-radius:18px;font-size:24px}
+.clr{background:var(--clr);border-radius:18px}
+.eq{background:var(--eq);border-radius:18px;font-size:26px}
+@media (prefers-reduced-motion:reduce){button.k{transition:none}}
+</style>
+</head>
+<body>
+<main class="calc">
+  <div class="top">
+    <h1>mint calc</h1>
+    <div>
+      <button class="pill" id="mode">DEG</button>
+      <button class="pill" id="hbtn">History</button>
+    </div>
+  </div>
+  <div class="screen">
+    <div class="expr" id="expr"></div>
+    <div class="res" id="res">0</div>
+  </div>
+  <div class="hist" id="hist">Your calculations will show up here.</div>
+  <div class="grid" id="grid"></div>
+</main>
+
+<script>
+const keys = [
+  ['sin(','sin','fn'],['cos(','cos','fn'],['tan(','tan','fn'],['log(','log','fn'],
+  ['√(','√','fn'],['π','π','fn'],['^','^','fn'],['ln(','ln','fn'],
+  ['(','(','fn'],[')',')','fn'],['DEL','⌫','clr'],['AC','AC','clr'],
+  ['7','7','num'],['8','8','num'],['9','9','num'],['÷','÷','op'],
+  ['4','4','num'],['5','5','num'],['6','6','num'],['×','×','op'],
+  ['1','1','num'],['2','2','num'],['3','3','num'],['−','−','op'],
+  ['0','0','num'],['.','.','num'],['=','=','eq'],['+','+','op']
+];
+const grid = document.getElementById('grid');
+const exprEl = document.getElementById('expr');
+const resEl = document.getElementById('res');
+const histEl = document.getElementById('hist');
+let expr = '', deg = true, history = [], justSolved = false;
+
+keys.forEach(([val,label,cls]) => {
+  const b = document.createElement('button');
+  b.className = 'k ' + cls; b.textContent = label;
+  b.setAttribute('aria-label', label);
+  b.onclick = () => press(val);
+  grid.appendChild(b);
+});
+
+function press(v){
+  resEl.classList.remove('err');
+  if (v === 'AC'){ expr=''; resEl.textContent='0'; }
+  else if (v === 'DEL'){ expr = expr.replace(/(sin\(|cos\(|tan\(|log\(|ln\(|√\(|.)$/, ''); }
+  else if (v === '='){ solve(); return; }
+  else {
+    if (justSolved && /^[0-9.π(]|^[a-z√]/.test(v)) expr = '';
+    expr += v;
+  }
+  justSolved = false;
+  exprEl.textContent = expr;
+  if (!expr) resEl.textContent = '0';
+}
+
+function evaluate(s){
+  const open = (s.match(/\(/g)||[]).length, close = (s.match(/\)/g)||[]).length;
+  s += ')'.repeat(Math.max(0, open-close));
+  let js = s.replace(/×/g,'*').replace(/÷/g,'/').replace(/−/g,'-')
+            .replace(/π/g,'PI').replace(/\^/g,'**').replace(/√\(/g,'sqrt(')
+            .replace(/(\d)(PI|\()/g,'$1*$2').replace(/(PI|\))(\d|PI|\()/g,'$1*$2');
+  if (!/^[0-9+\-*/().\sA-Za-z]*$/.test(js)) throw 0;
+  const ids = js.match(/[A-Za-z]+/g) || [];
+  if (ids.some(i => !['sin','cos','tan','log','ln','sqrt','PI'].includes(i))) throw 0;
+  const r = deg ? Math.PI/180 : 1;
+  const f = new Function('sin','cos','tan','log','ln','sqrt','PI','return ('+js+')');
+  const out = f(x=>Math.sin(x*r), x=>Math.cos(x*r), x=>Math.tan(x*r),
+                Math.log10, Math.log, Math.sqrt, Math.PI);
+  if (typeof out !== 'number' || !isFinite(out)) throw 0;
+  return out;
+}
+
+function solve(){
+  if (!expr) return;
+  try {
+    let out = evaluate(expr);
+    out = Math.abs(out) < 1e-12 ? 0 : parseFloat(out.toPrecision(10));
+    history.unshift(expr + ' = ' + out);
+    history = history.slice(0,8);
+    renderHistory();
+    resEl.textContent = out;
+    exprEl.textContent = expr + ' =';
+    expr = String(out); justSolved = true;
+  } catch(e){
+    resEl.textContent = "Can't calculate that. Check your brackets and symbols.";
+    resEl.classList.add('err');
+  }
+}
+
+function renderHistory(){
+  histEl.innerHTML = '';
+  history.forEach(h => {
+    const d = document.createElement('div'); d.textContent = h;
+    d.onclick = () => { expr = h.split(' = ')[0]; exprEl.textContent = expr; };
+    histEl.appendChild(d);
+  });
+}
+
+document.getElementById('mode').onclick = e => {
+  deg = !deg; e.target.textContent = deg ? 'DEG' : 'RAD';
+};
+document.getElementById('hbtn').onclick = () => histEl.classList.toggle('show');
+
+document.addEventListener('keydown', e => {
+  const map = {'*':'×','/':'÷','-':'−','Enter':'=','=':'=','Backspace':'DEL','Escape':'AC'};
+  const k = map[e.key] || e.key;
+  if (/^[0-9+.()^]$/.test(k) || ['×','÷','−','=','DEL','AC'].includes(k)){
+    e.preventDefault(); press(k);
+  }
+});
+</script>
+</body>
+  </html>
